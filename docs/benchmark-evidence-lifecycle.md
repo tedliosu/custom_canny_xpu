@@ -121,6 +121,54 @@ claim requires warmed, repeated, boundary-matched custom and library runs with
 the same semantic and workload contract, explicit allocation/compilation/
 transfer/residency boundaries, and paired correctness evidence.
 
+## Application ingestion and comparison scopes
+
+Image decode and conversion, host allocation and first touch, pinned staging,
+host/device transfer, output conversion, and encoding are application evidence,
+not Canny-operator evidence. A named decode-to-owned-pinned-RGB8 ingestion
+microbenchmark is likewise a subset of application work rather than a full CLI
+measurement. Changing that plumbing creates a new evidence generation; it does
+not retroactively change accepted operator measurements or old archives.
+
+Keep these scopes distinct:
+
+1. controlled preallocated operator timing;
+2. cache-loaded, fresh-process full-CLI timing;
+3. a separately implemented reused-buffer steady-state application loop; and
+4. explicitly cold full-application timing that includes initialization,
+   allocation, first touch, and compilation under its declared contract.
+
+A future library study should report warmed, repeated custom-versus-library
+operator comparisons separately from repeated fresh-process full-CLI
+comparisons. The latter must consistently include every required import,
+decode, allocation, grayscale operation, transfer, output conversion,
+encoding/write, metadata, and teardown selected by the compared CLIs. If their
+application semantics differ, report the difference rather than treating the
+timing quotient as a clean operator speedup.
+
+Minor and major page-fault counts are diagnostics, not allocation or copy
+counts. Transparent huge pages, NumPy huge-page advice, allocator reuse, and an
+already established RSS high-water mark can change counters without changing
+the logical payload. Preserve raw counters, shape, strides, ownership, THP and
+advice state, fresh/reused buffer state, and timing boundaries. Do not convert
+faults into “image equivalents,” infer no allocation from a zero RSS delta, or
+move a recurring pageable-to-pinned copy outside a full-application timer.
+
+Before collection, predeclare the hypothesis, cells, exclusions, warmup and
+cache policy, summary statistic, and correctness gates. Retain negative, slow,
+and failed declared cells. A requested environment policy is not proof of
+observed library or kernel dispatch; use an untimed operation-matched logger or
+profiler diagnostic when that identity matters. Capture platform telemetry in
+proportion to the claim and retain missing telemetry as a limitation rather
+than inferring a cause after the fact.
+
+When a paid or otherwise difficult-to-repeat session needs a health check,
+preselect one inexpensive workload and retain its result even when it is slow;
+drift is diagnostic evidence, not an exclusion rule. Perturb the canonical
+shape or strides only when a generality claim genuinely depends on showing
+that one favored case was not uniquely tuned. Neither practice is mandatory
+ceremony for every routine operator run.
+
 ## Absolute-threshold and prototype-generation transition
 
 Older external refined CPU and GPU prototypes divided gradient magnitude by the

@@ -94,10 +94,12 @@ never rewrite or filter history without separate explicit maintainer approval.
 The approved preferred publication milestone is a working, documented, and
 reasonably tested refined CPU operator. The Ohio State Open Source Club ROCm
 presentation was approved in late October and was originally scheduled for
-November 3, 2026. Current scheduling status: **presentation rescheduled for
-November 17, 2026**. The repository is now public as a clearly labeled
-experimental work in progress, satisfying the prior presentation-day
-publication gate without treating CPU completion as a prerequisite.
+November 3, 2026, then prepared for November 17. It was not delivered after the
+physical meeting was cancelled and the proposed virtual replacement attracted
+no attendees. A possible January 2027 rescheduling is unconfirmed. The
+repository is now public as a clearly labeled experimental work in progress,
+satisfying the prior presentation-day publication gate without treating CPU
+completion as a prerequisite.
 Presentation implementation and orchestration belong in the separate
 local-only presentation-support repository and session; do not rush them or
 unfinished prototype code into this package. Neither publication path waives
@@ -429,6 +431,13 @@ orthogonal. Automatic selection must work in a CPU-only environment; an
 explicit request for an unavailable GPU or cuCIM/hipCIM reference must fail
 clearly.
 
+Image decoding, RGB materialization, host allocation, pinned staging,
+host/device transfer, and output encoding belong to the application/CLI
+boundary, not the two-dimensional float32 Canny operator. Any future PyAV path
+must remain optional until its supported formats, ownership, lifetime,
+dependency, correctness, and CUDA/ROCm behavior are reviewed. Do not require a
+GPU runtime or pinned memory for CPU-only ingestion merely for symmetry.
+
 Batch/video processing is future work. Do not add broad batching machinery
 until the single-image interface is stable. The current unbatched CPU operator
 does not retain a single-thread fallback or expose thread-count tuning. Decide
@@ -651,6 +660,14 @@ under matched input, dtype, sigma, thresholds, border and semantic contracts,
 allocation, compilation, transfer, residency, and timing boundaries, while
 pairing performance with correctness. Use cuCIM for the NVIDIA/CUDA library
 and hipCIM for the AMD/HIP library.
+
+Predeclare benchmark hypotheses, cells, exclusions, warmups, summary
+statistics, and correctness gates before collecting evidence. Retain declared
+negative, slow, and failed cells. Fail closed on incorrect output, and record
+requested runtime policy separately from observed dispatch. When dispatch or
+hardware state matters to a conclusion, use an untimed operation-matched
+diagnostic and capture only the telemetry proportional to that claim; an
+environment variable alone does not prove which backend executed.
 
 ## Dependencies and environment safety
 

@@ -129,6 +129,20 @@ Known material benchmark assistance includes:
 - the Kornia and OpenCV measurement harnesses, largely Gemini-generated with
   possible ChatGPT involvement.
 
+The November 26 Pillow/PyAV ingestion, pinned-memory, registration, THP, and
+fault-count experiments also involved ChatGPT-assisted harness development,
+analysis, and design discussion under maintainer-run execution and acceptance.
+The exact assistant provenance of the separate `page_mapping_touch_bench.py`
+diagnostic is not remembered and must not be guessed. These external scripts
+are experimental evidence tools, not package-code authorship.
+
+Claude Opus 5.5 materially assisted later reasoning about CPU write
+allocation/read-for-ownership and benchmark-integrity/telemetry policy.
+ChatGPT/Codex materially assisted the presentation benchmark drivers, evidence
+packaging, analysis, and review. Record those as methodology contributions,
+not as authorship of third-party libraries or proof that every proposed
+interpretation was accepted.
+
 Claude Sonnet 5.5 also substantially assisted the later Numba fresh-JIT versus
 cache-loaded gufunc-resolution investigation, including source reading,
 diagnostic design, and interpretation. The maintainer ran the experiments and

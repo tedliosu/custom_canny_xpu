@@ -103,9 +103,11 @@ The Ohio State Open Source Club ROCm presentation was approved around October
 26, 2026 and was originally scheduled for November 3, 2026. The repository was
 made public as a clearly labeled experimental work in progress before that
 date, satisfying the presentation-day gate while its CPU-first milestone
-remained incomplete. Current scheduling status: **presentation rescheduled for
-November 17, 2026**. The refined CPU-first milestone remains the preferred
-development target.
+remained incomplete. The presentation prepared for November 17 was not
+delivered after the physical meeting was cancelled and the proposed virtual
+replacement attracted no attendees. A possible January 2027 rescheduling is
+unconfirmed. The refined CPU-first milestone remains the preferred development
+target.
 
 Presentation preparation now lives in a separate local-only repository and
 dedicated session. Do not move presentation-specific wrappers, orchestration,

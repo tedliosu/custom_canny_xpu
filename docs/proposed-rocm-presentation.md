@@ -1,9 +1,12 @@
-# Approved November 17, 2026 ROCm presentation
+# Prepared 2026 ROCm presentation — not delivered
 
 The Ohio State Open Source Club approved this presentation around October 26,
 2026. It was originally scheduled for November 3, 2026 and is distinct from the
-maintainer's autumn 2025 ROCm/OpenCV Canny presentation. Current scheduling
-status: **presentation rescheduled for November 17, 2026**.
+maintainer's autumn 2025 ROCm/OpenCV Canny presentation. The physical November
+17 meeting was cancelled because the intended room had not been reserved, and
+the proposed virtual replacement attracted no attendees during the retained
+waiting period. The presentation was not delivered. A possible January 2027
+rescheduling is unconfirmed.
 
 The approved title and subtitle are:
 
@@ -18,8 +21,18 @@ conversations to understand the presentation. Presentation preparation now
 lives in a separate local-only repository and dedicated session. This canonical
 repository retains only the durable publication gate, project boundaries, and
 evidence constraints; it does not own talk-specific scripts or orchestration.
-The rescheduled presentation does not make package integration a presentation
-milestone or certify any result as current.
+Any future delivery does not make package integration a presentation milestone
+or certify any result as current.
+
+## Preparation outcome
+
+The home-side preparation gate succeeded before cancellation: the accepted
+ROCm VM, repository and input transfer, local preflight, complete CPU/HIP
+orchestration, browser report, and static fallback were exercised. The VM was
+later deleted and confirmed absent; its temporary API token and local cloud
+context were removed, and no school-IP firewall rule was created. Detailed
+controller, provisioning, communication, and cancellation artifacts remain in
+the local-only presentation repository rather than this package.
 
 ## Purpose and audience
 
@@ -107,8 +120,8 @@ The preferred development milestone remains the documented and tested refined
 CPU operator. The repository was made public as a clearly labeled experimental
 work in progress before the presentation's original November 3, 2026 date,
 satisfying the earlier presentation-day gate subject to the same
-publication-safety review. Current scheduling status: **presentation
-rescheduled for November 17, 2026**. See
+publication-safety review. The prepared November 17 presentation was not
+delivered, and a possible January 2027 rescheduling is unconfirmed. See
 [`publication-readiness.md`](publication-readiness.md) for the complete gate
 and checklist.
 
@@ -120,6 +133,7 @@ planned benchmark. The optional validation-cost investigation described in
 [`operator-contract.md`](operator-contract.md#reference-disagreement) is
 likewise neither presentation work nor a publication prerequisite.
 
-The club announcement and slides should link both the stable public repository
-URL and the immutable canonical commit used for publication. Presentation-only
-work does not require this canonical repository to move that pinned revision.
+If a January 2027 delivery is firmly approved, the club announcement and slides
+should link both the stable public repository URL and the immutable canonical
+implementation/evidence revision used by the presentation. Documentation-only
+canonical work does not require the presentation repository to move that pin.

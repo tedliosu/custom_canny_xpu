@@ -420,6 +420,50 @@ Gemini mostly authored this experiment, with possible later ChatGPT corrections.
 The detailed provenance is scattered and is not worth reconstructing; do not
 claim a more exact authorship history unless new primary evidence appears.
 
+### November 26 single-image ingestion experiments
+
+Later external experiments compared Pillow and PyAV ingestion for one
+`9979 x 12325 x 3` RGB8 PNG (122,991,175 pixels). The preferred matched
+comparison made both paths produce an independent, C-contiguous, writable
+NumPy array backed by CuPy-managed pinned memory. PyAV constructed a borrowed
+strided view of a validated native `rgb24` plane and copied it directly into
+`cupyx.empty_pinned`; Pillow used its bytes-backed `np.asarray` representation
+before the same destination allocation and `np.copyto` step.
+
+Across five fresh-worker trials per method, median decode-to-retained-pinned
+ingestion was about 1770.4 ms for PyAV and 2256.8 ms for Pillow, a 486.4 ms or
+21.55% reduction for that image and boundary. PyAV source-view construction was
+about 0.024 ms versus about 332.4 ms for Pillow source materialization. Pinned
+allocation was about 235 ms for both; Pillow's contiguous-source copy was
+faster than the stride-aware PyAV copy, but that roughly 12 ms advantage did
+not offset its source materialization and decode/release costs. All raw trials
+reported the same logical RGB payload hash. These are exploratory ingestion
+results, not H2D, grayscale, Canny, encoding, or full-CLI evidence and not a
+general decoder ranking.
+
+The same investigation showed why minor faults must not be normalized into a
+number of image allocations. Process-local `NUMPY_MADVISE_HUGEPAGE=0` changed
+some NumPy-owned first-touch behavior substantially while barely changing the
+bytes-backed Pillow `asarray` path. Transparent huge pages, allocator backing
+reuse, and ownership all affect the counters. A fresh subprocess did not imply
+a cold filesystem cache, and setup boundaries differed across older workers.
+Preserve raw faults, timings, THP/advice state, ownership and layout rather than
+the retired “payload-equivalent” interpretation.
+
+Registering the borrowed PyAV plane in place was feasible on one CUDA setup and
+took about 19.9 ms plus about 4.5 ms to unregister, but no H2D workload, ROCm
+equivalent, non-page-aligned safety, or asynchronous lifetime recovery was
+validated. The accepted production direction remains an independently owned
+CuPy-managed pinned destination despite that measured tradeoff. Manual host
+registration and pitched transfer remain optional deferred experiments.
+
+This evidence motivates evaluating an optional PyAV application path; it does
+not approve a mandatory dependency or define supported CLI formats. CPU-only
+ingestion may use a safe borrowed strided view or an ordinary NumPy copy and
+must not require CuPy merely for symmetry. Before adoption, validate format,
+dtype/range, RGB/RGBA, grayscale, palette, high-bit-depth, orientation,
+color-profile, ownership, resource-limit, and error semantics.
+
 ## CCL and cc3d observations
 
 The custom Cython experiment releases the GIL around the cc3d C++ call and
@@ -496,6 +540,18 @@ algorithmic inspiration for reducing materialization unless a later source
 audit establishes actual derivation. Current open questions are bounded to the
 specialized CCA's correctness, scaling, seam cost, topology sensitivity, and
 integration.
+
+Source inspection of the November 26, 2026 external CPU CCA snapshot
+`pseudo_cpu_canny_numba_partitioned_fused_cca_experiment_v26-11-26.py` found
+one strip per available Numba thread, capped by image height, with integer
+partition bounds that differ by at most one row. Odd thread counts are valid;
+there is no power-of-two merge requirement. Seam reconciliation is serial over
+`(num_strips - 1) * width` boundary positions, while initialization/strip
+unions and final output are parallel. Actual cost remains content-, cache-,
+root-chain-, SMT-, and affinity-sensitive. No controlled thread-count sweep was
+performed, so this is source-derived behavior rather than a scaling claim or a
+reason to expose thread tuning, reserve CPU 0, or alter the full-logical-core
+policy.
 
 ## CUDA GPU observations
 
@@ -600,6 +656,44 @@ Do not compare those figures directly with Ada as though hardware were the only
 variable. CuPy generations, CUDA versus ROCm compilers, warp32 versus wave64,
 cloud/VF state, package versions, driver/runtime state, and unequal tuning all
 confound the comparison.
+
+### Accepted external 150 MP presentation evidence
+
+The later accepted presentation archive used a `15000 x 9985 x 3` RGB8
+pointillist image (149,775,000 pixels), sigma 1.5, and 15/35 uint8-equivalent
+thresholds. Its controlled steady-state summary retained trials 2–9 after two
+declared warmups. The CPU used 20 Numba/TBB threads; HIP used CuPy 13.5.1 on
+ROCm 7.2.3 with `CUPY_ACCELERATORS=cub` and a hipBLASLt-preferred rocBLAS
+policy.
+
+For that external generation, median Canny-only time was about 321.6 ms on CPU
+and 17.43 ms device-resident on HIP (18.45x). Grayscale plus Canny was about
+863.9 ms CPU and 28.32 ms HIP device time (30.51x), but grayscale is a separate
+BLAS-dispatched operator and the CPU grayscale path was not optimized to the
+same degree. H2D plus grayscale/Canny plus D2H was about 61.72 ms. A distinct
+fresh-process full-CLI comparison with Tensile forced was about 15.16 s CPU and
+14.16 s HIP (1.071x). Do not combine these boundaries or present the external
+prototype results as current package evidence.
+
+Observed custom HIP-versus-CPU disagreement was 47 of 9,360,000 pixels at
+9 MP and 301 of 149,775,000 at 150 MP, all interior. On the 9 MP case, custom
+CPU versus scikit-image differed by 130 pixels, custom HIP versus scikit-image
+by 123, custom HIP versus hipCIM by 119, and hipCIM versus scikit-image by 8.
+The shared 97-pixel outer-ring difference against library references is
+consistent with the documented border-contract distinction. No general
+acceptance cap follows from these observations. The pointillist input is one
+dense high-frequency content class, not a universal CCA distribution.
+
+The exact 150 MP grayscale diagnostic recorded hipBLASLt solution index
+`405747` and rocBLAS dispatch through its hipBLASLt backend. That establishes
+dispatch only for the diagnosed operation. `ROCBLAS_USE_HIPBLASLT=1` expresses
+a preference with Tensile fallback; it is not proof for every run or shape.
+Warmed 150 MP HIP grayscale was about 10.89 ms, whereas a fresh 9 MP process
+paid roughly 1.9 seconds on its first preferred-policy grayscale call and had a
+HIP full-CLI median near 3.44 s. Forcing Tensile reduced that 9 MP median to
+about 1.66 s, near the CPU's 1.69 s. Preserve warm device work, first-call
+library initialization, transfer-inclusive work, and full CLI as separate
+evidence boundaries.
 
 ## Content-sensitive benchmark suite design
 
@@ -833,8 +927,9 @@ research project.
 
 The operator may be used as one low-arithmetic-intensity case with mostly
 regular access patterns over pixel data in a broader GPU execution-motif study
-or the separately scoped 2026 ROCm presentation. Current scheduling status:
-**presentation rescheduled for November 17, 2026**. The
+or the separately scoped 2026 ROCm presentation. That presentation was prepared
+but not delivered; its current status is maintained in
+[`proposed-rocm-presentation.md`](proposed-rocm-presentation.md). The
 execution-motif study compares representative GPU workloads by characteristics
 such as arithmetic intensity and memory-access regularity; it is not part of
 this repository.

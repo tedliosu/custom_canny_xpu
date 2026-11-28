@@ -112,7 +112,9 @@ the bounded public-release policy are in
 The approved Ohio State Open Source Club presentation and its relationship to
 this repository are described separately in
 [`docs/proposed-rocm-presentation.md`](docs/proposed-rocm-presentation.md).
-Current scheduling status: **presentation rescheduled for November 17, 2026**.
+The presentation prepared for November 17, 2026 was not delivered after the
+physical meeting was cancelled and the proposed virtual replacement attracted
+no attendees. A possible January 2027 rescheduling is unconfirmed.
 
 ## Operator model
 
@@ -171,9 +173,9 @@ irregular connectivity remains hard.
   evolves.
 - `docs/publication-readiness.md` explains related-work terminology and the
   bounded paths and review criteria for an initial public experimental release.
-- `docs/proposed-rocm-presentation.md` explains the approved, rescheduled
-  November 17, 2026 ROCm presentation, its separation from this checkout's
-  implementation work, and the now-satisfied publication gate.
+- `docs/proposed-rocm-presentation.md` explains the prepared but undelivered
+  2026 ROCm presentation, its separation from this checkout's implementation
+  work, and the now-satisfied publication gate.
 - `docs/operator-contract.md` defines the reviewed initial public behavior that
   the refined implementation must satisfy.
 - `docs/provenance-and-ai-assistance.md` separates third-party algorithm
@@ -471,6 +473,14 @@ contracts, and explicit allocation, compilation, transfer, residency, and
 timing boundaries. Performance must remain paired with correctness. Until that
 work exists, do not derive a library speedup from those one-shot calls.
 
+Keep warmed operator timing separate from repeated fresh-process full-CLI
+timing and from any persistent reused-buffer application loop. A full-CLI
+boundary includes every required decode, materialization, allocation,
+first-touch, grayscale, transfer, output-conversion, encoding, and teardown
+step selected by that CLI contract. Declared warmups may absorb one-time
+allocation and compilation; recurring per-image copies may not be moved
+outside an end-to-end timer.
+
 ## Dependencies and environments
 
 There is not yet a checked-in dependency specification or supported-version
@@ -538,11 +548,13 @@ current scaffolding.
 
 The Ohio State Open Source Club ROCm presentation was originally scheduled for
 November 3, 2026, and the repository became public as a clearly labeled
-experimental work in progress before that date. Current scheduling status:
-**presentation rescheduled for November 17, 2026**. Presentation-specific
-implementation and orchestration remain in a separate local-only repository
-and are not package work here. The presentation date must not cause incomplete
-functionality to be rushed into `src/custom_canny_xpu`, and it does not waive
+experimental work in progress before that date. The presentation prepared for
+November 17 was not delivered after the physical meeting was cancelled and the
+proposed virtual replacement attracted no attendees. A possible January 2027
+rescheduling is unconfirmed. Presentation-specific implementation and
+orchestration remain in a separate local-only repository and are not package
+work here. A future presentation date must not cause incomplete functionality
+to be rushed into `src/custom_canny_xpu`, and it does not waive
 publication-safety review.
 
 Optional GPU backends, CUDA/ROCm validation, alpha integration, comprehensive
@@ -592,7 +604,16 @@ when completing a parent item.
    historical architecture or allowing unsafe default image sizes.
 4. Add a CLI so image paths, Canny parameters, backend selection, references,
    stage reporting, and timing blocks do not require source edits. Keep
-   reference comparison and stage reporting orthogonal.
+   reference comparison and stage reporting orthogonal. At the application
+   boundary, evaluate a PyAV RGB24 plane view against the retained image-loader
+   path before selecting dependencies or supported formats. For GPU ingestion,
+   compare the ordinary pageable transfer path with an independently owned,
+   reusable `cupyx.empty_pinned` RGB8 destination populated directly from the
+   validated decoder view. Keep CPU ingestion free of GPU dependencies, keep
+   decode and RGB materialization outside the Canny operator, and include every
+   recurring copy in the timing boundary that claims to cover it. Manual
+   registration of decoder-owned memory remains a deferred experiment rather
+   than the production direction.
 5. Add a `pytest` suite for stage behavior, CPU/GPU agreement, reference
    disagreement, optional-dependency behavior, and representative error paths.
    Cover each backend's minimum width and height, each minimum minus one,
@@ -606,8 +627,13 @@ when completing a parent item.
    checking applies to frozen alpha artifacts.
 7. Regenerate reproducible benchmark evidence before publishing exact
    performance or speedup claims, using controlled Canny timings as the primary
-   evidence. Add a warmed, repeated, boundary-matched custom-versus-scikit-image
-   and custom-versus-cuCIM/hipCIM comparison with correctness checks. Keep the
+   evidence. Add two explicitly separate library-comparison scopes: a warmed,
+   repeated, boundary-matched custom-versus-scikit-image and
+   custom-versus-cuCIM/hipCIM operator comparison, and repeated fresh-process
+   full-CLI comparisons that declare cache state and consistently include
+   application work. Pair correctness checks and retained raw trials with both
+   scopes; do not turn unlike CLI semantics into a clean operator-speedup
+   quotient. Keep the
    accepted BabelStream result as approximate same-instance streaming context,
    not a Canny predictor or percentage-of-peak claim; the failed
    TheBandwidthBenchmark HIP smoke is invalid evidence. Keep both external
@@ -618,6 +644,13 @@ when completing a parent item.
    version-checked, output-validated, and non-default. Investigate the anomalous
    small-image Ryzen 7 5700X Gaussian timing independently before treating that
    end-to-end run as representative.
+8. If the Ohio State Open Source Club firmly approves a January 2027 delivery,
+   prepare concise reply handoff document(s) for the separate local-only
+   presentation repository. Record the canonical public URL and HEAD, relevant
+   documentation/evidence changes, checks, unresolved caveats, and exact
+   presentation-facing wording. Do not modify that repository from this
+   canonical session or ask it to move its immutable implementation/evidence
+   pin for documentation-only canonical changes.
 
 The full roadmap is not a public-release checklist. The preferred CPU-first
 milestone, satisfied presentation-driven publication gate, and narrower review
