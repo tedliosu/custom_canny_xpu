@@ -304,6 +304,15 @@ gradients, major-axis linear-interpolation NMS, absolute thresholds, and
 connectivity-based hysteresis. The initial custom contract is narrower:
 float32 grayscale input only and fixed nearest-boundary semantics.
 
+The reviewed custom filtering direction also uses float32 accumulation, while
+SciPy/scikit-image uses double-precision internal correlation accumulation even
+when separable intermediates and outputs are float32. Exact floating-point
+equivalence is therefore not claimed; final Boolean edge-map disagreement is
+measured explicitly. See the
+[operator contract](docs/operator-contract.md#parameters-and-numerical-semantics)
+and the detailed
+[precision source audit](docs/filtering-and-reduction-experiments.md#filtering-precision-source-audit).
+
 Correctness work should include:
 
 - focused unit tests for individual stages and boundary cases;

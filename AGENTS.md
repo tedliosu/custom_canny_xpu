@@ -293,6 +293,17 @@ do not carry either operation into integration. Do not attribute historical
 timings to explicit `pad` passes or
 describe those CuPyX filters as custom repository kernels.
 
+Preserve the reviewed refined filtering precision during initial integration:
+the custom CPU convolution uses float32 coefficients, accumulation,
+between-pass materialization, and output, and the reviewed CuPyX path resolves
+the relevant float32 Gaussian and Sobel filters to float32 accumulation,
+intermediates, and output. SciPy/scikit-image uses double internal correlation
+accumulation even when its separable intermediates and output are float32, so
+do not claim bitwise or strict numerical equivalence from a shared output
+dtype. Quantify final Boolean disagreement instead. Do not silently promote
+all custom accumulation to float64; that requires a separate bounded
+accuracy/performance decision and matched generated-code evidence.
+
 CuPyX filtering can perform well through generated elementwise kernels with
 explicit footprint indexing; do not infer shared-memory tiling, warp-specialized
 stencils, or another exotic algorithm from timing alone. When source internals

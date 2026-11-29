@@ -105,6 +105,27 @@ labeling metadata during CCA integration before `canny` becomes public.
   the outermost one-pixel ring. There is no public border-mode parameter
   initially.
 
+The reviewed refined CPU convolution uses float32 coefficients, float32
+accumulators, float32 materialized intermediates between separable passes, and
+float32 outputs. The intended initial integration preserves that behavior as a
+deliberate performance-oriented numerical choice. The reviewed CuPyX GPU path
+likewise resolves the relevant float32 Gaussian and Sobel operations to
+float32 accumulation, intermediates, and output. SciPy/scikit-image instead
+uses double-precision weights and internal line-buffer accumulation for each
+one-dimensional correlation while still materializing float32 results between
+passes when the requested output is float32. Matching output dtypes therefore
+does not imply matching internal arithmetic or bitwise results.
+
+Exact floating-point equivalence with scikit-image is not part of the initial
+contract. Report final Boolean edge-map disagreement explicitly, and describe
+the custom implementation as semantics-close rather than numerically
+identical. Do not change all filtering accumulation to float64 solely to chase
+a small disagreement rate; such a change requires a bounded accuracy and
+performance decision because it can alter Numba code generation and can be
+especially costly on GPUs with limited float64 throughput. The source audit
+and the smallest useful isolation experiment are recorded in
+[`filtering-and-reduction-experiments.md`](filtering-and-reduction-experiments.md#filtering-precision-source-audit).
+
 NMS follows
 [scikit-image v0.25.2's directional rule](https://github.com/scikit-image/scikit-image/blob/v0.25.2/skimage/feature/_canny_cy.pyx)
 despite the upstream helper's `bilinear` name. For each side of a pixel, step

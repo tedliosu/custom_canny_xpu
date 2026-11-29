@@ -222,6 +222,81 @@ used to explain its current stage results. The generated benchmark's
 provenance and its hypothesis-driven operator selection should accompany any
 reuse of these figures.
 
+## Filtering-precision source audit
+
+A November 28, 2026 source audit separated three precision questions that an
+output dtype alone cannot answer: the inner convolution accumulator, the
+materialized array between separable passes, and the final output. The packaged
+numerical executor is not integrated yet, so the custom rows below describe the
+reviewed refined external prototypes that the operator contract targets rather
+than executable behavior of the current checkout.
+
+| implementation and inspected version | coefficient and accumulator precision for float32 input | separable intermediate | final filter output | evidence status |
+| --- | --- | --- | --- | --- |
+| refined Numba CPU prototype | float32 coefficients and float32 accumulator | float32 | float32 | confirmed from source and a faithful Numba type-inspection probe |
+| CuPyX path, local CuPy 14.0.1 and tagged CuPy 14.2.0 | weights consumed as float32; generated `W` accumulator is float32 | float32 | float32 | confirmed from source; no new GPU timing was run |
+| scikit-image 0.25.2 through SciPy 1.17.0 | double weights and double internal line-buffer accumulation | float32 when float32 output is requested | float32 | confirmed from tagged and installed source |
+| cuCIM 26.2.1 Canny | Gaussian coefficients are formed in double precision and narrowed for filtering; vendored-ndimage `W` accumulator is float32 | float32 | float32 | confirmed from installed source |
+| AMD hipCIM 25.10.0 Canny | Gaussian coefficients are formed in double precision and narrowed for filtering; vendored-ndimage `W` accumulator is float32 | float32 | float32 | confirmed by static inspection of the verified AMD wheel |
+
+The CPU prototype initializes each accumulator with the image dtype and uses
+float32 images, kernels, workspaces, and outputs. It also uses Numba
+`fastmath=True`, so source-level dtype does not promise SciPy's operation order
+or rounding. Its Gaussian kernel is converted to float32 before normalization.
+
+scikit-image 0.25.2 calls SciPy ndimage Gaussian and Sobel filtering. SciPy's
+native filtering code uses double line buffers and double weights, but each
+one-dimensional pass writes the requested output dtype; a float32 first pass
+is therefore rounded before the next pass again accumulates in double. See the
+[SciPy 1.17.0 filtering source](https://github.com/scipy/scipy/blob/v1.17.0/scipy/ndimage/src/ni_filters.c).
+
+For the relevant float32 Gaussian and Sobel cases, CuPy's weight-dtype rule
+selects float32, its generated kernel declares `W sum`, and its separable
+two-buffer helper allocates the temporary with `output.dtype`. The inspected
+logic is in tagged CuPy 14.2.0
+[`_util.py`](https://github.com/cupy/cupy/blob/v14.2.0/cupyx/scipy/ndimage/_util.py),
+[`_filters.py`](https://github.com/cupy/cupy/blob/v14.2.0/cupyx/scipy/ndimage/_filters.py),
+and
+[`_filters_core.py`](https://github.com/cupy/cupy/blob/v14.2.0/cupyx/scipy/ndimage/_filters_core.py);
+the locally installed CuPy 14.0.1 has the same relevant behavior.
+
+cuCIM and hipCIM Canny do not directly call `cupyx.scipy.ndimage` for these
+Gaussian and Sobel stages. Their inspected Canny paths use a vendored ndimage
+implementation which normally selects a shared-memory one-dimensional filter
+for supported 2D kernels up to 256 taps and otherwise falls back to a generated
+elementwise filter. Both paths accumulate in `W`, which resolves to float32 for
+float32 input, and both use float32 separable intermediates and outputs. This
+precision classification does not establish bitwise equivalence: coefficient
+construction, association, fusion, and generated instructions can still
+differ.
+
+The hipCIM finding is tied to AMD's
+[`amd_hipcim-25.10.0` CPython 3.12 wheel](https://pypi.amd.com/rocm-7.2.0/packages/amd-hipcim/amd_hipcim-25.10.0-cp312-cp312-linux_x86_64.whl)
+with SHA-256
+`61c873470e31dba6d03fbedfe00aa2d91b5f70a46ef4cdf4c9056a90e5859078`.
+The wheel declares `amd-cupy>=13.5.1`; the project's targeted ROCm environment
+uses AMD CuPy 13.5.1. The wheel was inspected without installation or runtime
+execution, so this establishes its static dtype and call path rather than a
+new MI300X runtime result.
+
+The durable reporting language is that the custom implementation uses
+different internal floating-point accumulation semantics from
+SciPy/scikit-image and quantifies final Boolean edge-map disagreement
+explicitly. Do not claim strict numerical equivalence from a shared float32
+output dtype. Existing small disagreement observations remain tied to their
+named images, revisions, parameters, and reference versions rather than
+becoming a universal tolerance.
+
+If accumulator precision needs isolation later, keep the first experiment
+small: on one existing representative correctness image, compare the current
+CPU path with a diagnostic variant that retains identical float32 coefficients
+and float32 between-pass materialization but accumulates in float64. Compare
+Gaussian, Sobel, NMS, and final Boolean disagreement. Only if that produces a
+materially useful conformance improvement should a matched fresh-JIT versus
+cache-loaded performance run or a second coefficient-precision experiment be
+considered. This is an experiment trigger, not an approved float64 production
+path or a request for an AVX-512/CPU/GPU benchmark matrix.
+
 ## Gaussian-footprint benchmark
 
 The benchmark compared the same basic preallocated, parallel Numba separable
