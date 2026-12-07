@@ -630,7 +630,14 @@ when completing a parent item.
    dominant axes, diagonal interpolation weights, ties, zero magnitude at a
    zero low threshold, and every border. Exercise the GPU singleton CCA path
    with both background and foreground/strong-pixel cases when GPU tests become
-   available.
+   available. Once specialized hysteresis is directly testable, add a bounded
+   set of lightweight deterministic property and metamorphic checks: the exact
+   candidate-component/strong-pixel predicate, monotonicity when strong pixels
+   are added to a fixed candidate mask, and a flip or transpose equivariance
+   case only when it addresses a concrete seam or indexing risk. Treat these
+   as high-priority examples rather than an exhaustive property catalog; do
+   not add a separate property-testing framework or expand this milestone for
+   them.
 6. Establish dependency metadata, supported-version policy, and
    lint/type-check configuration for refined code. Decide separately how much
    checking applies to frozen alpha artifacts.

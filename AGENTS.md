@@ -506,6 +506,26 @@ component counts, sizes, chain structure, late equivalence merging, and
 propagation behavior can change CCL performance dramatically at fixed
 dimensions.
 
+When specialized hysteresis becomes directly testable, use a small,
+high-value set of deterministic property and metamorphic checks rather than
+trying to enumerate every possible property. The initial priorities are:
+
+1. the output is exactly the union of low-threshold candidate components that
+   contain at least one strong pixel, which subsumes output-within-candidates,
+   retention of strong-containing components, and rejection of strong-free
+   components;
+2. with the candidate mask fixed, adding strong pixels cannot remove pixels
+   from the output; and
+3. when it targets a concrete seam or indexing risk, one geometric
+   equivariance check such as a flip or transpose producing the correspondingly
+   transformed output.
+
+These priorities are important examples, not an exhaustive property catalog.
+Add another property only when it covers a distinct contract rule,
+implementation risk, or observed regression. Do not introduce a separate
+property-testing framework, expand the hysteresis milestone, or reprioritize
+existing integration work solely for these checks.
+
 A few CPU/GPU pixel differences near floating-point or threshold boundaries
 may be acceptable. Do not establish a numeric tolerance from one convenient
 image, and do not game disagreement measurements with dilation or other
