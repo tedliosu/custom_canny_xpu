@@ -7,11 +7,13 @@ from dataclasses import dataclass
 from typing import Any, TypeAlias, cast
 
 import numpy as npy
+from numba import njit, prange
 
 from ._cpu_ccl import CCLStrategy, resolve_cpu_ccl
 
 # pylint: disable=invalid-name # Current naming scheme is for clarity while maintaining generic-ness
 Float32Array2D: TypeAlias = npy.ndarray[tuple[int, int], npy.dtype[npy.float32]]
+Float32Array1D: TypeAlias = npy.ndarray[tuple[int], npy.dtype[npy.float32]]
 BoolArray2D: TypeAlias = npy.ndarray[tuple[int, int], npy.dtype[npy.bool_]]
 IntegerArray2D: TypeAlias = npy.ndarray[tuple[int, int], npy.dtype[npy.integer]]
 
@@ -33,6 +35,178 @@ class CpuWorkspace:  # pylint: disable=too-many-instance-attributes # Attributes
     weak_n_strong_mask: BoolArray2D
     strong_only_mask: BoolArray2D
     labeled_edges_out: IntegerArray2D
+
+
+# Disk caching is intentional. The Numba issue documented in the filtering
+# experiment notes can make fresh-JIT and cache-loaded parallel kernels bind
+# different gufunc copies, so those regimes must be benchmarked separately.
+# Lots of statements, branches, and locals are expected from this fused numeric
+# kernel; keep these suppressions local to it.
+# pylint: disable=too-many-statements
+# pylint: disable=too-many-branches
+# pylint: disable=too-many-locals
+@njit(cache=True, parallel=True, nogil=True, fastmath=True)
+def _separable_convolve_2d(
+    image: Float32Array2D,
+    horizontal_kernel: Float32Array1D,
+    vertical_kernel: Float32Array1D,
+    output: Float32Array2D,
+    intermediate: Float32Array2D,
+) -> None:
+    """
+    Apply separable 2D convolution with FP32 multiplication and accumulation.
+
+    Shape, dtype, kernel-radius compatibility, writable-buffer, and
+    non-aliasing preconditions are established by the caller.
+
+    Args:
+        image: two-dimensional float32 input whose width is at least
+            2 * (horizontal_kernel.shape[0] // 2) and whose height is at least
+            2 * (vertical_kernel.shape[0] // 2)
+        horizontal_kernel: odd-length float32 horizontal-pass kernel
+        vertical_kernel: odd-length float32 vertical-pass kernel
+        output: writable float32 result buffer with the same shape as image and
+            no memory overlap with image or intermediate
+        intermediate: writable float32 scratch buffer with the same shape as
+            image and no memory overlap with image or output
+    Returns:
+        None.
+    """
+
+    horz_kern_radius = npy.int32(horizontal_kernel.shape[0] // 2)
+    vert_kern_radius = npy.int32(vertical_kernel.shape[0] // 2)
+    img_width = npy.int32(image.shape[1])
+    img_height = npy.int32(image.shape[0])
+    img_dtype = image.dtype
+
+    # Horizontal pass interior
+    for row_idx in prange(img_height):  # pylint: disable=not-an-iterable # known pylint false-positive
+        for col_idx in range(horz_kern_radius, img_width - horz_kern_radius):
+            accumulator = img_dtype.type(0.0)
+            for kern_idx in range(2 * horz_kern_radius + 1):
+                accumulator += (
+                    image[row_idx, col_idx - horz_kern_radius + kern_idx]
+                    * horizontal_kernel[kern_idx]
+                )
+            intermediate[row_idx, col_idx] = accumulator
+
+    # Horizontal pass borders
+    for row_idx in range(img_height):
+        for edge_idx in range(horz_kern_radius):
+            accumulator_left = img_dtype.type(0.0)
+            accumulator_right = img_dtype.type(0.0)
+            col_idx_left = edge_idx
+            col_idx_right = img_width - horz_kern_radius + edge_idx
+            for kern_idx in range(2 * horz_kern_radius + 1):
+                in_col_idx_left = npy.int32(col_idx_left - horz_kern_radius + kern_idx)
+                in_col_idx_right = npy.int32(
+                    col_idx_right - horz_kern_radius + kern_idx
+                )
+                in_col_idx_left = npy.maximum(in_col_idx_left, npy.int32(0))
+                in_col_idx_right = npy.minimum(
+                    in_col_idx_right, npy.int32(img_width - 1)
+                )
+                accumulator_left += (
+                    image[row_idx, in_col_idx_left] * horizontal_kernel[kern_idx]
+                )
+                accumulator_right += (
+                    image[row_idx, in_col_idx_right] * horizontal_kernel[kern_idx]
+                )
+            intermediate[row_idx, col_idx_left] = accumulator_left
+            intermediate[row_idx, col_idx_right] = accumulator_right
+
+    block_size = npy.int32(8)
+    width_amount_blocked = img_width - img_width % block_size
+
+    # Vertical pass interior, register blocked
+    for row_idx in prange(vert_kern_radius, img_height - vert_kern_radius):  # pylint: disable=not-an-iterable
+        for col_idx in range(0, width_amount_blocked, block_size):
+            accumulator0 = img_dtype.type(0.0)
+            accumulator1 = img_dtype.type(0.0)
+            accumulator2 = img_dtype.type(0.0)
+            accumulator3 = img_dtype.type(0.0)
+            accumulator4 = img_dtype.type(0.0)
+            accumulator5 = img_dtype.type(0.0)
+            accumulator6 = img_dtype.type(0.0)
+            accumulator7 = img_dtype.type(0.0)
+            for kern_idx in range(2 * vert_kern_radius + 1):
+                accumulator0 += (
+                    intermediate[row_idx - vert_kern_radius + kern_idx, col_idx]
+                    * vertical_kernel[kern_idx]
+                )
+                accumulator1 += (
+                    intermediate[row_idx - vert_kern_radius + kern_idx, col_idx + 1]
+                    * vertical_kernel[kern_idx]
+                )
+                accumulator2 += (
+                    intermediate[row_idx - vert_kern_radius + kern_idx, col_idx + 2]
+                    * vertical_kernel[kern_idx]
+                )
+                accumulator3 += (
+                    intermediate[row_idx - vert_kern_radius + kern_idx, col_idx + 3]
+                    * vertical_kernel[kern_idx]
+                )
+                accumulator4 += (
+                    intermediate[row_idx - vert_kern_radius + kern_idx, col_idx + 4]
+                    * vertical_kernel[kern_idx]
+                )
+                accumulator5 += (
+                    intermediate[row_idx - vert_kern_radius + kern_idx, col_idx + 5]
+                    * vertical_kernel[kern_idx]
+                )
+                accumulator6 += (
+                    intermediate[row_idx - vert_kern_radius + kern_idx, col_idx + 6]
+                    * vertical_kernel[kern_idx]
+                )
+                accumulator7 += (
+                    intermediate[row_idx - vert_kern_radius + kern_idx, col_idx + 7]
+                    * vertical_kernel[kern_idx]
+                )
+            output[row_idx, col_idx] = accumulator0
+            output[row_idx, col_idx + 1] = accumulator1
+            output[row_idx, col_idx + 2] = accumulator2
+            output[row_idx, col_idx + 3] = accumulator3
+            output[row_idx, col_idx + 4] = accumulator4
+            output[row_idx, col_idx + 5] = accumulator5
+            output[row_idx, col_idx + 6] = accumulator6
+            output[row_idx, col_idx + 7] = accumulator7
+        for col_idx_tail in range(width_amount_blocked, img_width, 1):
+            accumulator_tail = img_dtype.type(0.0)
+            for kern_idx in range(2 * vert_kern_radius + 1):
+                accumulator_tail += (
+                    intermediate[row_idx - vert_kern_radius + kern_idx, col_idx_tail]
+                    * vertical_kernel[kern_idx]
+                )
+            output[row_idx, col_idx_tail] = accumulator_tail
+
+    for edge_idx in range(vert_kern_radius):
+        row_idx_top = edge_idx
+        row_idx_bottom = img_height - vert_kern_radius + edge_idx
+        for col_idx in range(img_width):
+            accumulator_top = img_dtype.type(0.0)
+            accumulator_bottom = img_dtype.type(0.0)
+            for kern_idx in range(2 * vert_kern_radius + 1):
+                in_row_idx_top = npy.int32(row_idx_top - vert_kern_radius + kern_idx)
+                in_row_idx_bottom = npy.int32(
+                    row_idx_bottom - vert_kern_radius + kern_idx
+                )
+                in_row_idx_top = npy.maximum(in_row_idx_top, npy.int32(0))
+                in_row_idx_bottom = npy.minimum(
+                    in_row_idx_bottom, npy.int32(img_height - 1)
+                )
+                accumulator_top += (
+                    intermediate[in_row_idx_top, col_idx] * vertical_kernel[kern_idx]
+                )
+                accumulator_bottom += (
+                    intermediate[in_row_idx_bottom, col_idx] * vertical_kernel[kern_idx]
+                )
+            output[row_idx_top, col_idx] = accumulator_top
+            output[row_idx_bottom, col_idx] = accumulator_bottom
+
+
+# pylint: enable=too-many-statements
+# pylint: enable=too-many-branches
+# pylint: enable=too-many-locals
 
 
 def _validate_cpu_canny_image(image: Any, gaussian_radius: int) -> None:
