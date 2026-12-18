@@ -40,8 +40,18 @@ def _gaussian_radius(sigma: float, truncate: float) -> int:
         truncate: number of standard deviations included before truncating the blur filter
     Returns:
         integer Gaussian support radius
+    Raises:
+        ValueError: if the sigma requested with the truncate parameter causes
+            the radius calculation to reach an intermediate value not representable
+            with float64
     """
-    return int(sigma * truncate + 0.5)
+    pre_radius_candidate = float(sigma) * truncate + 0.5
+    if not math.isfinite(pre_radius_candidate):
+        raise ValueError(
+            f"Value of {sigma:.5e} for sigma is too large to compute a "
+            + f"finite Gaussian radius with truncate={truncate:.3g}."
+        )
+    return int(pre_radius_candidate)
 
 
 def _validate_threshold_range(threshold: float, threshold_type_str: str) -> None:

@@ -7,6 +7,7 @@ Unit tests for checking if inputs are validated correctly by the API exposed by
 # moves behind a separately tested parameter-policy boundary.
 # pylint: disable=protected-access
 
+import sys
 from typing import Any, cast
 
 import numpy as npy
@@ -28,6 +29,7 @@ def _stub_cpu_executor_fixture(monkeypatch: pytest.MonkeyPatch) -> None:
     Returns:
         None.
     """
+
     def execute_cpu_canny(
         image: Float32Array2D, *args: Any, **kwargs: Any
     ) -> BoolArray2D:
@@ -104,6 +106,21 @@ def test_valid_shared_canny_args_acceptance(
         low_threshold=low_threshold,
         high_threshold=high_threshold,
     )
+
+
+def test_oversized_sigma_rejection_policy() -> None:
+    """
+    Verify that the gaussian radius calculation used by the public
+        canny function will explicitly reject sigma values that trigger
+        an overflow with intermediate float64 values.
+
+    Returns:
+        None.
+    """
+    image = npy.zeros((16, 16), dtype=npy.float32)
+
+    with pytest.raises(ValueError, match="sigma is too large"):
+        _api.canny(image, sigma=sys.float_info.max)
 
 
 @pytest.mark.parametrize(

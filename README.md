@@ -15,12 +15,11 @@ general recommendation to rewrite Canny by hand.
 This is an early experimental source repository, not a stable packaged release
 or production-supported product. The checkout currently contains initial
 package scaffolding, public-boundary validation and one-time CPU dispatch,
-CPU workspace management, a small NumPy/CuPy backend registry, and a
-connected-component-labeling (CCL) form of double hysteresis. The CPU numerical
-stages are not yet integrated, and the complete GPU operator is not yet
-present. Design and experiment notes discuss development prototypes that live
-outside this checkout; those notes are historical context, not evidence that
-the code is installed or supported here.
+CPU workspace management, CPU separable convolution and Gaussian filtering,
+a small NumPy/CuPy backend registry, and a connected-component-labeling (CCL)
+form of double hysteresis. The CPU executor is unfinished, and the complete
+GPU operator is not yet present. Design and experiment notes discuss external
+development prototypes and preserve their historical context.
 
 ## Project goals
 
@@ -183,10 +182,11 @@ irregular connectivity remains hard.
   inventory limitations.
 - `src/custom_canny_xpu/` contains the initial importable package, CPU CCL
   strategy boundary, Canny input validation and CPU dispatch, and reusable
-  `CpuWorkspace` factory. The numerical executor is still an explicit
-  placeholder, and `canny` is not yet exported as a working public operator.
-- `tests/` contains package, API validation/dispatch, and CPU-workspace success
-  and failure tests.
+  `CpuWorkspace` factory, along with CPU separable convolution and Gaussian
+  filtering helpers. The numerical executor is still an explicit placeholder,
+  and `canny` is not yet exported as a working public operator.
+- `tests/` contains package, API validation/dispatch, CPU-workspace, and CPU
+  filtering tests.
 
 ## Package organization
 
@@ -583,23 +583,20 @@ when completing a parent item.
    operator contract without treating the external prototype as finalized
    source. The `src/custom_canny_xpu/` package, explicit CPU workspace object,
    earlier SciPy-default CCL resolver boundary, public-boundary validation,
-   one-time CPU dispatch, and their initial tests are present. The public
-   operator remains unexported while its numerical executor is explicitly
-   unfinished.
-   Next integrate the ordinary CPU stages and specialized partitioned CCA
-   hysteresis reference, keeping third-party-derived and project-specific code
-   boundaries explicit. Remove the now-older public SciPy/cc3d selector and its
-   generic-label workspace state rather than retaining a fallback path. Derive
-   the CPU minimum dimensions from the active Gaussian and Sobel radii; at
-   `sigma=1.5` the reviewed custom convolution requires 12 by 12, not 3 by 3 or
-   13 by 13. Make radius derivation fail closed with a clear `ValueError` when
-   an excessively large but finite sigma cannot be scaled and rounded safely,
-   before integer conversion, workspace allocation, or kernel construction;
-   do not replace the image-derived practical bound with an arbitrary small
-   sigma cap.
-   Integrate the corrected major-axis linear-interpolation NMS and verify that
-   every selected integer neighbor is clamped at both bounds. Add root
-   `main.py` as the application boundary, and bring integrated functions under
+   one-time CPU dispatch, CPU separable convolution and Gaussian filtering,
+   and their initial tests are present. CPU minimum dimensions follow the
+   active Gaussian and Sobel radii (12 by 12 at `sigma=1.5`). Radius derivation
+   rejects scaling overflow before integer conversion, workspace allocation,
+   or kernel construction. The public operator remains unexported while its
+   numerical executor is unfinished.
+   Next integrate CPU Sobel responses and gradient magnitude, then corrected
+   NMS and specialized partitioned CCA hysteresis. Keep third-party-derived
+   and project-specific code boundaries explicit. Remove the transitional
+   SciPy/cc3d selector and its generic-label workspace state during CCA
+   integration.
+   Verify that major-axis linear-interpolation NMS clamps every selected
+   integer neighbor at both bounds. Add root `main.py` as the application
+   boundary, and bring integrated functions under
    the documented docstring, Pyright, lint, and paired-test rules. Do not
    integrate the optional cc3d binding; retain its
    historical evidence and provenance without an LGPL runtime dependency.
