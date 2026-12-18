@@ -37,6 +37,28 @@ class CpuWorkspace:  # pylint: disable=too-many-instance-attributes # Attributes
     labeled_edges_out: IntegerArray2D
 
 
+def _gaussian_kernel_1d(sigma: float, gaussian_radius: int) -> Float32Array1D:
+    """
+    Compute and return the sum-normalized Gaussian 1D kernel.
+
+    Valid values for each argument as preconditions are established by the caller
+
+    Args:
+        sigma: size in pixels of one standard deviation of the Gaussian 1D kernel
+        gaussian_radius: size in pixels of the radius of the Gaussian 1D kernel
+    Returns:
+        the requested Gaussian 1D kernel as a float32 NumPy 1D array
+    """
+
+    positions = npy.arange(-1 * gaussian_radius, gaussian_radius + 1, dtype=npy.float64)
+    # Form the dimensionless ratio before squaring to avoid overflow or
+    # underflow in separate numerator and denominator squares.
+    scaled_positions = positions / npy.float64(sigma)
+    kernel = npy.exp(npy.float64(-0.5) * scaled_positions**2).astype(npy.float32)
+    kernel /= kernel.sum(dtype=npy.float32)
+    return cast(Float32Array1D, kernel)
+
+
 # Disk caching is intentional. The Numba issue documented in the filtering
 # experiment notes can make fresh-JIT and cache-loaded parallel kernels bind
 # different gufunc copies, so those regimes must be benchmarked separately.
@@ -207,6 +229,36 @@ def _separable_convolve_2d(
 # pylint: enable=too-many-statements
 # pylint: enable=too-many-branches
 # pylint: enable=too-many-locals
+
+
+def _gaussian_filter_2d(
+    image: Float32Array2D,
+    sigma: float,
+    gaussian_radius: int,
+    output: Float32Array2D,
+    intermediate: Float32Array2D,
+) -> None:
+    """
+    Apply a 2D separable Gaussian filter to the input image.
+
+    Args:
+        image: the image to be filtered
+        sigma: the size of each standard deviation of the Gaussian kernel
+            used in number of pixels
+        gaussian_radius: the radius of the gaussian kernel to be used in
+            number of pixels
+        output: the filtering operation's output image
+        intermediate: scratch buffer space used by this filtering function
+    Returns:
+        None.
+    """
+    if sigma == 0.0:
+        npy.copyto(output, image)
+    else:
+        gaussian_kernel = _gaussian_kernel_1d(sigma, gaussian_radius)
+        _separable_convolve_2d(
+            image, gaussian_kernel, gaussian_kernel, output, intermediate
+        )
 
 
 def _validate_cpu_canny_image(image: Any, gaussian_radius: int) -> None:

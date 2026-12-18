@@ -592,7 +592,11 @@ when completing a parent item.
    generic-label workspace state rather than retaining a fallback path. Derive
    the CPU minimum dimensions from the active Gaussian and Sobel radii; at
    `sigma=1.5` the reviewed custom convolution requires 12 by 12, not 3 by 3 or
-   13 by 13.
+   13 by 13. Make radius derivation fail closed with a clear `ValueError` when
+   an excessively large but finite sigma cannot be scaled and rounded safely,
+   before integer conversion, workspace allocation, or kernel construction;
+   do not replace the image-derived practical bound with an arbitrary small
+   sigma cap.
    Integrate the corrected major-axis linear-interpolation NMS and verify that
    every selected integer neighbor is clamped at both bounds. Add root
    `main.py` as the application boundary, and bring integrated functions under

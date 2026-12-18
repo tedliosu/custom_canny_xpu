@@ -85,6 +85,13 @@ labeling metadata during CCA integration before `canny` becomes public.
 - `sigma` is a finite scalar greater than or equal to zero. Zero skips
   Gaussian smoothing. Gaussian truncation is fixed at `4.0` rather than
   exposed as another parameter.
+- Radius derivation must reject a finite but excessively large `sigma` with a
+  clear `ValueError` if scaling and rounding it cannot be performed safely.
+  This check occurs before integer conversion, workspace allocation, or kernel
+  construction. It prevents an incidental `OverflowError` or attempted
+  pathological allocation; it is not an arbitrary small upper bound on useful
+  sigma values. Backend-specific image-dimension validation remains the normal
+  practical bound on the active kernel radius.
 - Thresholds are finite scalars satisfying
   `0.0 <= low_threshold <= high_threshold <= 1.0`. The initial defaults are
   `0.1` and `0.2`.
