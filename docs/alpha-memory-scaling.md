@@ -4,7 +4,7 @@ This note records a source inspection of the historical NumPy and CuPy alpha
 prototypes that have not yet been integrated into this checkout. It is a guide
 for preserving and safely benchmarking those artifacts, not evidence about the
 current repository modules. Recheck these conclusions against the reviewed
-files when roadmap item 4 integrates the alpha implementations.
+files when the [alpha roadmap item](../README.md#roadmap) is implemented.
 
 ## Evidence categories
 
